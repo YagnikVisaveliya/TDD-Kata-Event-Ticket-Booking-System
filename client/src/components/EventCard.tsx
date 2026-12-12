@@ -260,7 +260,7 @@ export default function EventCard({
               className="flex-1 inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
               <Plus className="h-3.5 w-3.5" />
-              + Add Seats
+              Add Seats
             </button>
           </div>
         </div>

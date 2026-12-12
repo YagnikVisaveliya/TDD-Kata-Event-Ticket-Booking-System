@@ -132,7 +132,7 @@ export default function DashboardPage() {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition cursor-pointer"
             >
               <Plus className="h-4 w-4" />
-              + Add Event
+              Add Event
             </button>
           )}
         </div>

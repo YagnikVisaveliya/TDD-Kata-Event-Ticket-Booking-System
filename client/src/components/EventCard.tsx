@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, MapPin, Users, Pencil, Trash2, Ticket, Plus } from 'lucide-react';
+import { Calendar, MapPin, Users, Pencil, Trash2, Ticket, Plus, Minus } from 'lucide-react';
 import type { EventItem } from '../types/Event';
 
 interface EventCardProps {
@@ -21,6 +21,7 @@ export default function EventCard({
 }: EventCardProps) {
   const [showBookingBox, setShowBookingBox] = useState(false);
   const [tickets, setTickets] = useState('1');
+  const [ticketHint, setTicketHint] = useState('');
   const [bookingLoading, setBookingLoading] = useState(false);
   const [seatsToAdd, setSeatsToAdd] = useState('10');
   const [addingSeats, setAddingSeats] = useState(false);
@@ -34,14 +35,54 @@ export default function EventCard({
     timeStyle: 'short',
   });
 
-  const numericTickets = Math.max(1, Number(tickets) || 1);
+  const parsedTickets = Number(tickets);
+  const isTicketCountValid =
+    tickets !== '' &&
+    Number.isInteger(parsedTickets) &&
+    parsedTickets >= 1 &&
+    parsedTickets <= event.seatsAvailable;
+  const numericTickets = isTicketCountValid ? parsedTickets : 0;
+
+  const handleTicketChange = (raw: string) => {
+    if (raw === '') {
+      setTickets('');
+      setTicketHint('');
+      return;
+    }
+
+    if (!/^\d+$/.test(raw)) {
+      return;
+    }
+
+    const nextCount = Number(raw);
+    if (nextCount < 1) {
+      return;
+    }
+
+    if (nextCount > event.seatsAvailable) {
+      setTicketHint(`Maximum ${event.seatsAvailable} seats available`);
+      return;
+    }
+
+    setTicketHint('');
+    setTickets(String(nextCount));
+  };
+
+  const handleStepTickets = (delta: number) => {
+    const base = tickets === '' ? 1 : parsedTickets;
+    const next = Math.min(event.seatsAvailable, Math.max(1, base + delta));
+    setTicketHint('');
+    setTickets(String(next));
+  };
 
   const handleConfirmBooking = async () => {
+    if (!isTicketCountValid) return;
     setBookingLoading(true);
     try {
-      await onBook(event.id, numericTickets);
+      await onBook(event.id, parsedTickets);
       setShowBookingBox(false);
       setTickets('1');
+      setTicketHint('');
     } finally {
       setBookingLoading(false);
     }
@@ -117,16 +158,39 @@ export default function EventCard({
               >
                 Tickets
               </label>
-              <input
-                id={`tickets-${event.id}`}
-                type="number"
-                min={1}
-                max={event.seatsAvailable}
-                value={tickets}
-                onChange={(e) => setTickets(e.target.value)}
-                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-center"
-              />
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Decrease quantity"
+                  disabled={tickets === '' || parsedTickets <= 1}
+                  onClick={() => handleStepTickets(-1)}
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <input
+                  id={`tickets-${event.id}`}
+                  type="text"
+                  inputMode="numeric"
+                  value={tickets}
+                  onChange={(e) => handleTicketChange(e.target.value)}
+                  className="w-16 px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-center font-medium"
+                />
+                <button
+                  type="button"
+                  aria-label="Increase quantity"
+                  disabled={parsedTickets >= event.seatsAvailable}
+                  onClick={() => handleStepTickets(1)}
+                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
+
+            {ticketHint && (
+              <p className="text-xs text-amber-700 font-medium">{ticketHint}</p>
+            )}
 
             <div className="flex items-center justify-between text-xs text-slate-600">
               <span>Total</span>
@@ -138,16 +202,19 @@ export default function EventCard({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setShowBookingBox(false)}
+                onClick={() => {
+                  setShowBookingBox(false);
+                  setTicketHint('');
+                }}
                 className="flex-1 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                disabled={bookingLoading}
+                disabled={bookingLoading || !isTicketCountValid}
                 onClick={handleConfirmBooking}
-                className="flex-1 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+                className="flex-1 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-semibold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {bookingLoading ? 'Booking...' : 'Confirm Booking'}
               </button>

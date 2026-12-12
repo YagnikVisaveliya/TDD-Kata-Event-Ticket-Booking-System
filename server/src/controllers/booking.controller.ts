@@ -26,6 +26,15 @@ export function bookEventController(prisma: PrismaClient) {
       }
 
       const result = await prisma.$transaction(async (tx) => {
+        const user = await tx.user.findUnique({ where: { id: userId } });
+        if (!user) {
+          return {
+            status: 401 as const,
+            message: 'User session is no longer valid. Please sign in again.',
+            data: null,
+          };
+        }
+
         const event = await tx.event.findUnique({ where: { id: eventId } });
         if (!event) {
           return { status: 404 as const, message: 'Event not found', data: null };

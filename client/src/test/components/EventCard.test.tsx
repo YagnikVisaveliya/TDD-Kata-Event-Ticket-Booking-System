@@ -129,7 +129,7 @@ describe('EventCard', () => {
     await user.type(qtyInput, '50');
     expect(qtyInput.value).toBe('5');
 
-    const plusBtn = screen.getByRole('button', { name: /increase tickets/i });
+    const plusBtn = screen.getByRole('button', { name: /increase quantity/i });
     expect(plusBtn).toBeDisabled();
 
     await user.clear(qtyInput);

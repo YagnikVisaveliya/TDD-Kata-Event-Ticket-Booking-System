@@ -19,6 +19,10 @@ const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
 function createFakePrisma(overrides: any = {}) {
   const tx = {
+    user: {
+      findUnique: mock.fn(async () => ({ id: 'user-1', role: 'CUSTOMER' })),
+      ...overrides.user,
+    },
     event: {
       findUnique: mock.fn(async () => ({
         id: 'evt-1',
@@ -146,6 +150,22 @@ describe('bookEventController', () => {
 
     assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
     assert.match((json as any).mock.calls[0].arguments[0].message, /seats/i);
+  });
+
+  test('returns 401 when authenticated user no longer exists in database', async () => {
+    const fakePrisma = createFakePrisma({
+      user: { findUnique: mock.fn(async () => null) },
+    });
+    const req: any = {
+      params: { id: 'evt-1' },
+      user: { id: 'deleted-user', role: 'CUSTOMER' },
+      body: { tickets: 2 },
+    };
+    const { res, status } = createMockRes();
+
+    await bookEventController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 401);
   });
 });
 

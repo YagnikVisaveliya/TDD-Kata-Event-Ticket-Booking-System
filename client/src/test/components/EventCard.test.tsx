@@ -106,4 +106,34 @@ describe('EventCard', () => {
     await user.click(screen.getByRole('button', { name: /\+ add seats/i }));
     expect(onAddSeats).toHaveBeenCalledWith('evt-1', 25);
   });
+
+  it('prevents entering ticket count greater than seatsAvailable and disables + at max', async () => {
+    const onBook = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <EventCard
+        event={{ ...baseEvent, seatsAvailable: 5 }}
+        isAdmin={false}
+        onBook={onBook}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onAddSeats={vi.fn()}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /^book$/i }));
+    const qtyInput = screen.getByLabelText(/tickets/i) as HTMLInputElement;
+
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '50');
+    expect(qtyInput.value).toBe('5');
+
+    const plusBtn = screen.getByRole('button', { name: /increase tickets/i });
+    expect(plusBtn).toBeDisabled();
+
+    await user.clear(qtyInput);
+    expect(screen.getByRole('button', { name: /confirm booking/i })).toBeDisabled();
+    expect(onBook).not.toHaveBeenCalled();
+  });
 });

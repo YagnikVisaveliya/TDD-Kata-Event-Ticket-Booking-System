@@ -135,6 +135,28 @@ describe('createEventController', () => {
     assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
   });
 
+  test('returns 400 when dateTime is in the past', async () => {
+    const fakePrisma = createFakePrisma();
+    const pastDate = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const req: any = {
+      body: {
+        eventCode: 'EVT-101',
+        name: 'Rock Concert',
+        venue: 'Madison Arena',
+        category: 'concert',
+        dateTime: pastDate,
+        ticketPrice: 50,
+        seatsAvailable: 100,
+      },
+    };
+    const { res, status, json } = createMockRes();
+
+    await createEventController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
+    assert.match((json as any).mock.calls[0].arguments[0].message, /future|current time/i);
+  });
+
   test('returns 409 when eventCode already exists', async () => {
     const fakePrisma = createFakePrisma({
       findUnique: mock.fn(async () => ({ id: 'existing-evt', eventCode: 'EVT-101' })),
@@ -347,6 +369,20 @@ describe('updateEventController', () => {
     await updateEventController(fakePrisma as any)(req, res);
 
     assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
+  });
+
+  test('returns 400 when updated dateTime is in the past', async () => {
+    const fakePrisma = createFakePrisma({
+      findUnique: mock.fn(async () => ({ id: 'evt-1', eventCode: 'EVT-101' })),
+    });
+    const pastDate = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const req: any = { params: { id: 'evt-1' }, body: { dateTime: pastDate } };
+    const { res, status, json } = createMockRes();
+
+    await updateEventController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
+    assert.match((json as any).mock.calls[0].arguments[0].message, /future|current time/i);
   });
 });
 

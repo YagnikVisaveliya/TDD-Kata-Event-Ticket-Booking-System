@@ -33,4 +33,25 @@ describe('EventForm', () => {
       })
     );
   });
+
+  it('rejects past dateTime and prevents submission', async () => {
+    const onSubmit = vi.fn();
+    const user = userEvent.setup();
+
+    render(<EventForm onSubmit={onSubmit} onCancel={vi.fn()} />);
+
+    await user.type(screen.getByLabelText(/event code/i), 'EVT-PAST');
+    await user.type(screen.getByLabelText(/event name/i), 'Past Event');
+    await user.type(screen.getByLabelText(/venue/i), 'Old Hall');
+    await user.type(screen.getByLabelText(/date & time/i), '2020-01-01T10:00');
+    await user.clear(screen.getByLabelText(/ticket price/i));
+    await user.type(screen.getByLabelText(/ticket price/i), '50');
+    await user.clear(screen.getByLabelText(/seats available/i));
+    await user.type(screen.getByLabelText(/seats available/i), '20');
+
+    await user.click(screen.getByRole('button', { name: /create event/i }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText(/must be after the current time/i)).toBeInTheDocument();
+  });
 });

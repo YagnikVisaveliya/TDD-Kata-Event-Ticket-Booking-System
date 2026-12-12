@@ -137,3 +137,119 @@ export function addSeatsController(prisma: PrismaClient) {
     }
   };
 }
+
+export function getMyBookingsController(prisma: PrismaClient) {
+  return async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return res.status(401).json(createResponse(false, 'Authentication required', null));
+      }
+
+      const bookings = await prisma.booking.findMany({
+        where: { userId },
+        include: {
+          event: true,
+        },
+        orderBy: { bookedAt: 'desc' },
+      });
+
+      return res
+        .status(200)
+        .json(createResponse(true, 'Bookings retrieved successfully', bookings));
+    } catch (error) {
+      console.error('Get my bookings error:', error);
+      return res.status(500).json(createResponse(false, 'Internal server error', null));
+    }
+  };
+}
+
+export function cancelBookingController(prisma: PrismaClient) {
+  return async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const bookingId = String(req.params?.id ?? '');
+      const userId = req.user?.id;
+
+      if (!userId) {
+        return res.status(401).json(createResponse(false, 'Authentication required', null));
+      }
+
+      if (!isNonEmptyString(bookingId)) {
+        return res.status(400).json(createResponse(false, 'Booking ID is required', null));
+      }
+
+      const result = await prisma.$transaction(async (tx) => {
+        const booking = await tx.booking.findUnique({
+          where: { id: bookingId },
+          include: { event: true },
+        });
+
+        if (!booking) {
+          return { status: 404 as const, message: 'Booking not found', data: null };
+        }
+
+        if (booking.userId !== userId) {
+          return {
+            status: 403 as const,
+            message: 'You are not authorized to cancel this booking',
+            data: null,
+          };
+        }
+
+        if (booking.status === 'CANCELLED') {
+          return {
+            status: 400 as const,
+            message: 'Booking is already cancelled',
+            data: null,
+          };
+        }
+
+        const now = new Date();
+        if (new Date(booking.event.dateTime) <= now) {
+          return {
+            status: 400 as const,
+            message: 'Cannot cancel booking after the event has started',
+            data: null,
+          };
+        }
+
+        const updatedBooking = await tx.booking.updateMany({
+          where: { id: bookingId, status: 'CONFIRMED' },
+          data: { status: 'CANCELLED' },
+        });
+
+        if (updatedBooking.count === 0) {
+          return {
+            status: 400 as const,
+            message: 'Booking is already cancelled',
+            data: null,
+          };
+        }
+
+        const updatedEvent = await tx.event.update({
+          where: { id: booking.eventId },
+          data: {
+            seatsAvailable: { increment: booking.tickets },
+          },
+        });
+
+        return {
+          status: 200 as const,
+          message: 'Booking cancelled successfully',
+          data: {
+            ...booking,
+            status: 'CANCELLED',
+            event: updatedEvent,
+          },
+        };
+      });
+
+      return res
+        .status(result.status)
+        .json(createResponse(result.status === 200, result.message, result.data));
+    } catch (error) {
+      console.error('Cancel booking error:', error);
+      return res.status(500).json(createResponse(false, 'Internal server error', null));
+    }
+  };
+}

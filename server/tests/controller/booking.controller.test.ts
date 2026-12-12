@@ -3,6 +3,8 @@ import assert from 'node:assert';
 import {
   bookEventController,
   addSeatsController,
+  getMyBookingsController,
+  cancelBookingController,
 } from '../../src/controllers/booking.controller.js';
 
 function createMockRes() {
@@ -192,5 +194,160 @@ describe('addSeatsController', () => {
     await addSeatsController(fakePrisma as any)(req, res);
 
     assert.strictEqual((status as any).mock.calls[0].arguments[0], 404);
+  });
+});
+
+describe('getMyBookingsController', () => {
+  test('returns 200 with logged-in user bookings', async () => {
+    const fakePrisma = createFakePrisma({
+      booking: {
+        findMany: mock.fn(async () => [
+          {
+            id: 'bkg-1',
+            userId: 'user-1',
+            eventId: 'evt-1',
+            tickets: 2,
+            totalPrice: 100,
+            status: 'CONFIRMED',
+            bookedAt: new Date(),
+            event: { id: 'evt-1', name: 'Rock Concert', dateTime: futureDate },
+          },
+        ]),
+      },
+    });
+    const req: any = { user: { id: 'user-1', role: 'CUSTOMER' } };
+    const { res, status, json } = createMockRes();
+
+    await getMyBookingsController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 200);
+    const body = (json as any).mock.calls[0].arguments[0];
+    assert.strictEqual(body.success, true);
+    assert.strictEqual(body.data.length, 1);
+    assert.strictEqual(body.data[0].id, 'bkg-1');
+  });
+});
+
+describe('cancelBookingController', () => {
+  test('returns 200, cancels booking, and restores seats when owner cancels before event starts', async () => {
+    const eventUpdateMock = mock.fn(async () => ({ id: 'evt-1', seatsAvailable: 12 }));
+    const bookingUpdateManyMock = mock.fn(async () => ({ count: 1 }));
+    const fakePrisma = createFakePrisma({
+      event: { update: eventUpdateMock },
+      booking: {
+        findUnique: mock.fn(async () => ({
+          id: 'bkg-1',
+          userId: 'user-1',
+          eventId: 'evt-1',
+          tickets: 2,
+          totalPrice: 100,
+          status: 'CONFIRMED',
+          event: { id: 'evt-1', dateTime: futureDate },
+        })),
+        updateMany: bookingUpdateManyMock,
+      },
+    });
+    const req: any = {
+      params: { id: 'bkg-1' },
+      user: { id: 'user-1', role: 'CUSTOMER' },
+    };
+    const { res, status, json } = createMockRes();
+
+    await cancelBookingController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 200);
+    const body = (json as any).mock.calls[0].arguments[0];
+    assert.strictEqual(body.success, true);
+    assert.strictEqual(body.data.status, 'CANCELLED');
+    assert.strictEqual(eventUpdateMock.mock.calls.length, 1);
+  });
+
+  test('returns 404 when booking does not exist', async () => {
+    const fakePrisma = createFakePrisma({
+      booking: { findUnique: mock.fn(async () => null) },
+    });
+    const req: any = {
+      params: { id: 'missing-bkg' },
+      user: { id: 'user-1', role: 'CUSTOMER' },
+    };
+    const { res, status } = createMockRes();
+
+    await cancelBookingController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 404);
+  });
+
+  test('returns 403 when a different user tries to cancel the booking', async () => {
+    const fakePrisma = createFakePrisma({
+      booking: {
+        findUnique: mock.fn(async () => ({
+          id: 'bkg-1',
+          userId: 'owner-user',
+          eventId: 'evt-1',
+          tickets: 2,
+          status: 'CONFIRMED',
+          event: { id: 'evt-1', dateTime: futureDate },
+        })),
+      },
+    });
+    const req: any = {
+      params: { id: 'bkg-1' },
+      user: { id: 'other-user', role: 'CUSTOMER' },
+    };
+    const { res, status } = createMockRes();
+
+    await cancelBookingController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 403);
+  });
+
+  test('returns 400 when booking is already cancelled', async () => {
+    const fakePrisma = createFakePrisma({
+      booking: {
+        findUnique: mock.fn(async () => ({
+          id: 'bkg-1',
+          userId: 'user-1',
+          eventId: 'evt-1',
+          tickets: 2,
+          status: 'CANCELLED',
+          event: { id: 'evt-1', dateTime: futureDate },
+        })),
+      },
+    });
+    const req: any = {
+      params: { id: 'bkg-1' },
+      user: { id: 'user-1', role: 'CUSTOMER' },
+    };
+    const { res, status, json } = createMockRes();
+
+    await cancelBookingController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
+    assert.match((json as any).mock.calls[0].arguments[0].message, /already cancelled/i);
+  });
+
+  test('returns 400 when event has already started', async () => {
+    const fakePrisma = createFakePrisma({
+      booking: {
+        findUnique: mock.fn(async () => ({
+          id: 'bkg-1',
+          userId: 'user-1',
+          eventId: 'evt-1',
+          tickets: 2,
+          status: 'CONFIRMED',
+          event: { id: 'evt-1', dateTime: pastDate },
+        })),
+      },
+    });
+    const req: any = {
+      params: { id: 'bkg-1' },
+      user: { id: 'user-1', role: 'CUSTOMER' },
+    };
+    const { res, status, json } = createMockRes();
+
+    await cancelBookingController(fakePrisma as any)(req, res);
+
+    assert.strictEqual((status as any).mock.calls[0].arguments[0], 400);
+    assert.match((json as any).mock.calls[0].arguments[0].message, /started|past/i);
   });
 });

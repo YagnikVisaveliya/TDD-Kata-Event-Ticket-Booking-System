@@ -30,10 +30,33 @@ export default function EventForm({ initialEvent, onSubmit, onCancel }: EventFor
   const [seatsAvailable, setSeatsAvailable] = useState(
     initialEvent ? String(initialEvent.seatsAvailable) : '0'
   );
+  const [dateError, setDateError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const minDateTimeLocal = toDateTimeLocalValue(new Date().toISOString());
+
+  const handleDateChange = (value: string) => {
+    setDateTime(value);
+    if (!value) {
+      setDateError('');
+      return;
+    }
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+      setDateError('Event date & time must be after the current time.');
+    } else {
+      setDateError('');
+    }
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const parsed = new Date(dateTime);
+    if (!dateTime || Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+      setDateError('Event date & time must be after the current time.');
+      return;
+    }
+    setDateError('');
     setSubmitting(true);
     try {
       await onSubmit({
@@ -41,7 +64,7 @@ export default function EventForm({ initialEvent, onSubmit, onCancel }: EventFor
         name: name.trim(),
         venue: venue.trim(),
         category,
-        dateTime: new Date(dateTime).toISOString(),
+        dateTime: parsed.toISOString(),
         ticketPrice: Number(ticketPrice),
         seatsAvailable: Number(seatsAvailable),
       });
@@ -145,11 +168,13 @@ export default function EventForm({ initialEvent, onSubmit, onCancel }: EventFor
             <input
               id="evt-date"
               type="datetime-local"
+              min={minDateTimeLocal}
               required
               value={dateTime}
-              onChange={(e) => setDateTime(e.target.value)}
+              onChange={(e) => handleDateChange(e.target.value)}
               className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
+            {dateError && <p className="mt-1 text-xs text-rose-600 font-medium">{dateError}</p>}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

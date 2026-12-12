@@ -86,6 +86,18 @@ export function createEventController(prisma: PrismaClient) {
           .json(createResponse(false, 'Valid event dateTime is required', null));
       }
 
+      if (parsedDate <= new Date()) {
+        return res
+          .status(400)
+          .json(
+            createResponse(
+              false,
+              'Event dateTime must be in the future (after current time)',
+              null
+            )
+          );
+      }
+
       const numericPrice = parseNumberInput(ticketPrice);
       if (!isValidNonNegativeNumber(numericPrice)) {
         return res
@@ -332,6 +344,17 @@ export function updateEventController(prisma: PrismaClient) {
           return res
             .status(400)
             .json(createResponse(false, 'Valid event dateTime is required', null));
+        }
+        if (parsedDate <= new Date()) {
+          return res
+            .status(400)
+            .json(
+              createResponse(
+                false,
+                'Event dateTime must be in the future (after current time)',
+                null
+              )
+            );
         }
         updateData.dateTime = parsedDate;
       }

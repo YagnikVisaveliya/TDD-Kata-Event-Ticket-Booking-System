@@ -3,27 +3,25 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { createResponse } from '../utils/api-response.js';
+import {
+  isNonEmptyString,
+  validateEmail,
+  validateName,
+  validatePassword,
+} from '../utils/validation.js';
 
 export function registerController(prisma: PrismaClient) {
   return async (req: Request, res: Response) => {
     try {
       const { name, email, password } = req.body ?? {};
 
-      if (typeof name !== 'string' || name.trim().length === 0) {
-        return res.status(400).json(createResponse(false, 'Name is required', null));
+      const validationError =
+        validateName(name) || validateEmail(email) || validatePassword(password);
+      if (validationError) {
+        return res.status(400).json(createResponse(false, validationError, null));
       }
 
-      if (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        return res.status(400).json(createResponse(false, 'Valid email is required', null));
-      }
-
-      if (typeof password !== 'string' || password.length < 8) {
-        return res
-          .status(400)
-          .json(createResponse(false, 'Password must be at least 8 characters long', null));
-      }
-
-      const normalizedEmail = email.trim().toLowerCase();
+      const normalizedEmail = (email as string).trim().toLowerCase();
 
       const existingUser = await prisma.user.findUnique({
         where: { email: normalizedEmail },
@@ -35,11 +33,11 @@ export function registerController(prisma: PrismaClient) {
           .json(createResponse(false, 'User with this email already exists', null));
       }
 
-      const hashedPassword = await bcrypt.hash(password, 10);
+      const hashedPassword = await bcrypt.hash(password as string, 10);
 
       const createdUser = await prisma.user.create({
         data: {
-          name: name.trim(),
+          name: (name as string).trim(),
           email: normalizedEmail,
           password: hashedPassword,
         },
@@ -68,7 +66,7 @@ export function loginController(prisma: PrismaClient) {
     try {
       const { email, password } = req.body ?? {};
 
-      if (typeof email !== 'string' || email.trim().length === 0 || typeof password !== 'string' || password.length === 0) {
+      if (!isNonEmptyString(email) || typeof password !== 'string' || password.length === 0) {
         return res.status(400).json(createResponse(false, 'Email and password are required', null));
       }
 
@@ -91,11 +89,9 @@ export function loginController(prisma: PrismaClient) {
         throw new Error('JWT_SECRET environment variable is not set');
       }
 
-      const token = jwt.sign(
-        { id: user.id, role: user.role },
-        jwtSecret,
-        { expiresIn: '24h' }
-      );
+      const token = jwt.sign({ id: user.id, role: user.role }, jwtSecret, {
+        expiresIn: '24h',
+      });
 
       return res.status(200).json(
         createResponse(true, 'Login successful', {

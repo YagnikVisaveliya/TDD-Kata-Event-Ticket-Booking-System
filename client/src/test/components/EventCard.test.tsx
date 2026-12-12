@@ -103,7 +103,7 @@ describe('EventCard', () => {
     const seatsInput = screen.getByLabelText(/add seats/i);
     await user.clear(seatsInput);
     await user.type(seatsInput, '25');
-    await user.click(screen.getByRole('button', { name: /\+ add seats/i }));
+    await user.click(screen.getByRole('button', { name: /^add seats$/i }));
     expect(onAddSeats).toHaveBeenCalledWith('evt-1', 25);
   });
 

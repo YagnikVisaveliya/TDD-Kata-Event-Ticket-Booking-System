@@ -56,7 +56,7 @@ describe('DashboardPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Autumn Jazz Gala')).toBeInTheDocument();
     });
-    expect(screen.queryByRole('button', { name: /\+ add event/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^add event$/i })).not.toBeInTheDocument();
   });
 
   it('displays Add Event button for ADMIN users', async () => {
@@ -74,6 +74,6 @@ describe('DashboardPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Autumn Jazz Gala')).toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: /\+ add event/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^add event$/i })).toBeInTheDocument();
   });
 });

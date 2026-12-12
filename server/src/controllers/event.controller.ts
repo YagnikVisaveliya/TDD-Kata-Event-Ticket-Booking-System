@@ -8,6 +8,53 @@ import {
   parseValidDate,
 } from '../utils/validation.js';
 
+interface PaginationParams {
+  page: number;
+  limit: number;
+  skip: number;
+}
+
+function parsePagination(query: Request['query']): PaginationParams | null {
+  const page = query?.page !== undefined ? Number(query.page) : 1;
+  const limit = query?.limit !== undefined ? Number(query.limit) : 9;
+
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+    return null;
+  }
+
+  return { page, limit, skip: (page - 1) * limit };
+}
+
+async function fetchPaginatedEvents(
+  prisma: PrismaClient,
+  where: Record<string, any>,
+  pagination: PaginationParams
+) {
+  const [events, total] = await Promise.all([
+    prisma.event.findMany({
+      where,
+      orderBy: { dateTime: 'asc' },
+      skip: pagination.skip,
+      take: pagination.limit,
+    }),
+    prisma.event.count({ where }),
+  ]);
+
+  return {
+    events,
+    pagination: {
+      total,
+      page: pagination.page,
+      limit: pagination.limit,
+      totalPages: Math.ceil(total / pagination.limit) || 1,
+    },
+  };
+}
+
+function parseNumberInput(value: unknown): number {
+  return typeof value === 'string' ? Number(value) : (value as number);
+}
+
 export function createEventController(prisma: PrismaClient) {
   return async (req: Request, res: Response) => {
     try {
@@ -29,13 +76,7 @@ export function createEventController(prisma: PrismaClient) {
       ) {
         return res
           .status(400)
-          .json(
-            createResponse(
-              false,
-              'eventCode, name, venue, and category are required',
-              null
-            )
-          );
+          .json(createResponse(false, 'eventCode, name, venue, and category are required', null));
       }
 
       const parsedDate = parseValidDate(dateTime);
@@ -45,25 +86,18 @@ export function createEventController(prisma: PrismaClient) {
           .json(createResponse(false, 'Valid event dateTime is required', null));
       }
 
-      const numericPrice = typeof ticketPrice === 'string' ? Number(ticketPrice) : ticketPrice;
+      const numericPrice = parseNumberInput(ticketPrice);
       if (!isValidNonNegativeNumber(numericPrice)) {
         return res
           .status(400)
           .json(createResponse(false, 'ticketPrice must be a non-negative number', null));
       }
 
-      const numericSeats =
-        typeof seatsAvailable === 'string' ? Number(seatsAvailable) : seatsAvailable;
+      const numericSeats = parseNumberInput(seatsAvailable);
       if (!isValidWholeNumber(numericSeats, 0)) {
         return res
           .status(400)
-          .json(
-            createResponse(
-              false,
-              'seatsAvailable must be a whole number of at least 0',
-              null
-            )
-          );
+          .json(createResponse(false, 'seatsAvailable must be a whole number of at least 0', null));
       }
 
       const normalizedCode = eventCode.trim();
@@ -108,45 +142,20 @@ export function createEventController(prisma: PrismaClient) {
 export function getEventsController(prisma: PrismaClient) {
   return async (req: Request, res: Response) => {
     try {
-      const pageParam = req.query?.page;
-      const limitParam = req.query?.limit;
-      const includePast = req.query?.includePast === 'true';
-
-      const page = pageParam !== undefined ? Number(pageParam) : 1;
-      const limit = limitParam !== undefined ? Number(limitParam) : 9;
-
-      if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      const pagination = parsePagination(req.query);
+      if (!pagination) {
         return res
           .status(400)
           .json(createResponse(false, 'Invalid pagination parameters', null));
       }
 
+      const includePast = req.query?.includePast === 'true';
       const where = includePast ? {} : { dateTime: { gte: new Date() } };
-      const skip = (page - 1) * limit;
+      const result = await fetchPaginatedEvents(prisma, where, pagination);
 
-      const [events, total] = await Promise.all([
-        prisma.event.findMany({
-          where,
-          orderBy: { dateTime: 'asc' },
-          skip,
-          take: limit,
-        }),
-        prisma.event.count({ where }),
-      ]);
-
-      const totalPages = Math.ceil(total / limit) || 1;
-
-      return res.status(200).json(
-        createResponse(true, 'Events retrieved successfully', {
-          events,
-          pagination: {
-            total,
-            page,
-            limit,
-            totalPages,
-          },
-        })
-      );
+      return res
+        .status(200)
+        .json(createResponse(true, 'Events retrieved successfully', result));
     } catch (error) {
       console.error('Get events error:', error);
       return res.status(500).json(createResponse(false, 'Internal server error', null));
@@ -157,6 +166,13 @@ export function getEventsController(prisma: PrismaClient) {
 export function searchEventsController(prisma: PrismaClient) {
   return async (req: Request, res: Response) => {
     try {
+      const pagination = parsePagination(req.query);
+      if (!pagination) {
+        return res
+          .status(400)
+          .json(createResponse(false, 'Invalid pagination parameters', null));
+      }
+
       const {
         name,
         venue,
@@ -165,19 +181,8 @@ export function searchEventsController(prisma: PrismaClient) {
         endDate,
         minPrice,
         maxPrice,
-        page: pageParam,
-        limit: limitParam,
         includePast,
       } = req.query ?? {};
-
-      const page = pageParam !== undefined ? Number(pageParam) : 1;
-      const limit = limitParam !== undefined ? Number(limitParam) : 9;
-
-      if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
-        return res
-          .status(400)
-          .json(createResponse(false, 'Invalid pagination parameters', null));
-      }
 
       const where: Record<string, any> = {};
 
@@ -191,18 +196,13 @@ export function searchEventsController(prisma: PrismaClient) {
         where.category = { contains: category.trim(), mode: 'insensitive' };
       }
 
-      let parsedStart: Date | null = null;
-      let parsedEnd: Date | null = null;
-
-      if (isNonEmptyString(startDate)) {
-        parsedStart = parseValidDate(startDate);
-        if (!parsedStart) {
-          return res.status(400).json(createResponse(false, 'Invalid startDate', null));
-        }
+      const parsedStart = isNonEmptyString(startDate) ? parseValidDate(startDate) : null;
+      if (isNonEmptyString(startDate) && !parsedStart) {
+        return res.status(400).json(createResponse(false, 'Invalid startDate', null));
       }
 
+      const parsedEnd = isNonEmptyString(endDate) ? parseValidDate(endDate) : null;
       if (isNonEmptyString(endDate)) {
-        parsedEnd = parseValidDate(endDate);
         if (!parsedEnd) {
           return res.status(400).json(createResponse(false, 'Invalid endDate', null));
         }
@@ -218,32 +218,26 @@ export function searchEventsController(prisma: PrismaClient) {
       }
 
       if (parsedStart || parsedEnd) {
-        where.dateTime = {};
-        if (parsedStart) where.dateTime.gte = parsedStart;
-        if (parsedEnd) where.dateTime.lte = parsedEnd;
+        where.dateTime = {
+          ...(parsedStart ? { gte: parsedStart } : {}),
+          ...(parsedEnd ? { lte: parsedEnd } : {}),
+        };
       } else if (includePast !== 'true') {
         where.dateTime = { gte: new Date() };
       }
 
-      let parsedMinPrice: number | undefined;
-      let parsedMaxPrice: number | undefined;
-
-      if (isNonEmptyString(minPrice)) {
-        parsedMinPrice = Number(minPrice);
-        if (!isValidNonNegativeNumber(parsedMinPrice)) {
-          return res
-            .status(400)
-            .json(createResponse(false, 'minPrice must be a non-negative number', null));
-        }
+      const parsedMinPrice = isNonEmptyString(minPrice) ? Number(minPrice) : undefined;
+      if (parsedMinPrice !== undefined && !isValidNonNegativeNumber(parsedMinPrice)) {
+        return res
+          .status(400)
+          .json(createResponse(false, 'minPrice must be a non-negative number', null));
       }
 
-      if (isNonEmptyString(maxPrice)) {
-        parsedMaxPrice = Number(maxPrice);
-        if (!isValidNonNegativeNumber(parsedMaxPrice)) {
-          return res
-            .status(400)
-            .json(createResponse(false, 'maxPrice must be a non-negative number', null));
-        }
+      const parsedMaxPrice = isNonEmptyString(maxPrice) ? Number(maxPrice) : undefined;
+      if (parsedMaxPrice !== undefined && !isValidNonNegativeNumber(parsedMaxPrice)) {
+        return res
+          .status(400)
+          .json(createResponse(false, 'maxPrice must be a non-negative number', null));
       }
 
       if (
@@ -257,36 +251,16 @@ export function searchEventsController(prisma: PrismaClient) {
       }
 
       if (parsedMinPrice !== undefined || parsedMaxPrice !== undefined) {
-        where.ticketPrice = {};
-        if (parsedMinPrice !== undefined) where.ticketPrice.gte = parsedMinPrice;
-        if (parsedMaxPrice !== undefined) where.ticketPrice.lte = parsedMaxPrice;
+        where.ticketPrice = {
+          ...(parsedMinPrice !== undefined ? { gte: parsedMinPrice } : {}),
+          ...(parsedMaxPrice !== undefined ? { lte: parsedMaxPrice } : {}),
+        };
       }
 
-      const skip = (page - 1) * limit;
-
-      const [events, total] = await Promise.all([
-        prisma.event.findMany({
-          where,
-          orderBy: { dateTime: 'asc' },
-          skip,
-          take: limit,
-        }),
-        prisma.event.count({ where }),
-      ]);
-
-      const totalPages = Math.ceil(total / limit) || 1;
-
-      return res.status(200).json(
-        createResponse(true, 'Events retrieved successfully', {
-          events,
-          pagination: {
-            total,
-            page,
-            limit,
-            totalPages,
-          },
-        })
-      );
+      const result = await fetchPaginatedEvents(prisma, where, pagination);
+      return res
+        .status(200)
+        .json(createResponse(true, 'Events retrieved successfully', result));
     } catch (error) {
       console.error('Search events error:', error);
       return res.status(500).json(createResponse(false, 'Internal server error', null));
@@ -321,16 +295,11 @@ export function updateEventController(prisma: PrismaClient) {
 
       if (eventCode !== undefined) {
         if (!isNonEmptyString(eventCode)) {
-          return res
-            .status(400)
-            .json(createResponse(false, 'eventCode cannot be empty', null));
+          return res.status(400).json(createResponse(false, 'eventCode cannot be empty', null));
         }
         const normalizedCode = eventCode.trim();
         const duplicate = await prisma.event.findFirst({
-          where: {
-            eventCode: normalizedCode,
-            NOT: { id },
-          },
+          where: { eventCode: normalizedCode, NOT: { id } },
         });
         if (duplicate) {
           return res
@@ -346,25 +315,15 @@ export function updateEventController(prisma: PrismaClient) {
         updateData.eventCode = normalizedCode;
       }
 
-      if (name !== undefined) {
-        if (!isNonEmptyString(name)) {
-          return res.status(400).json(createResponse(false, 'name cannot be empty', null));
+      for (const [field, value] of Object.entries({ name, venue, category })) {
+        if (value !== undefined) {
+          if (!isNonEmptyString(value)) {
+            return res
+              .status(400)
+              .json(createResponse(false, `${field} cannot be empty`, null));
+          }
+          updateData[field] = value.trim();
         }
-        updateData.name = name.trim();
-      }
-
-      if (venue !== undefined) {
-        if (!isNonEmptyString(venue)) {
-          return res.status(400).json(createResponse(false, 'venue cannot be empty', null));
-        }
-        updateData.venue = venue.trim();
-      }
-
-      if (category !== undefined) {
-        if (!isNonEmptyString(category)) {
-          return res.status(400).json(createResponse(false, 'category cannot be empty', null));
-        }
-        updateData.category = category.trim();
       }
 
       if (dateTime !== undefined) {
@@ -378,30 +337,22 @@ export function updateEventController(prisma: PrismaClient) {
       }
 
       if (ticketPrice !== undefined) {
-        const numericPrice =
-          typeof ticketPrice === 'string' ? Number(ticketPrice) : ticketPrice;
+        const numericPrice = parseNumberInput(ticketPrice);
         if (!isValidNonNegativeNumber(numericPrice)) {
           return res
             .status(400)
-            .json(
-              createResponse(false, 'ticketPrice must be a non-negative number', null)
-            );
+            .json(createResponse(false, 'ticketPrice must be a non-negative number', null));
         }
         updateData.ticketPrice = numericPrice;
       }
 
       if (seatsAvailable !== undefined) {
-        const numericSeats =
-          typeof seatsAvailable === 'string' ? Number(seatsAvailable) : seatsAvailable;
+        const numericSeats = parseNumberInput(seatsAvailable);
         if (!isValidWholeNumber(numericSeats, 0)) {
           return res
             .status(400)
             .json(
-              createResponse(
-                false,
-                'seatsAvailable must be a whole number of at least 0',
-                null
-              )
+              createResponse(false, 'seatsAvailable must be a whole number of at least 0', null)
             );
         }
         updateData.seatsAvailable = numericSeats;

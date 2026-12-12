@@ -190,7 +190,7 @@ describe('getEventsController', () => {
     assert.strictEqual(body.data.pagination.total, 1);
     assert.strictEqual(body.data.pagination.page, 1);
     // Verify it queries upcoming events (dateTime >= now)
-    const whereArg = (findManyMock.mock.calls[0].arguments[0] as any).where;
+    const whereArg = ((findManyMock.mock.calls[0].arguments as any)[0]).where;
     assert.ok(whereArg.dateTime?.gte instanceof Date);
   });
 
@@ -243,7 +243,7 @@ describe('searchEventsController', () => {
     const body = (json as any).mock.calls[0].arguments[0];
     assert.strictEqual(body.data.events.length, 1);
     assert.strictEqual(body.data.events[0].eventCode, 'EVT-202');
-    const whereArg = (findManyMock.mock.calls[0].arguments[0] as any).where;
+    const whereArg = ((findManyMock.mock.calls[0].arguments as any)[0]).where;
     assert.deepStrictEqual(whereArg.name, { contains: 'Jazz', mode: 'insensitive' });
     assert.deepStrictEqual(whereArg.venue, { contains: 'Blue', mode: 'insensitive' });
     assert.deepStrictEqual(whereArg.category, { contains: 'concert', mode: 'insensitive' });

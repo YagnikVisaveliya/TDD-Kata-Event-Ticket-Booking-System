@@ -1,6 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import authRoutes from './routes/auth.route.js';
 import eventRoutes from './routes/event.routes.js';
+import bookingRoutes from './routes/booking.routes.js';
 import { createResponse } from './utils/api-response.js';
 
 const app = express();
@@ -26,6 +27,7 @@ app.get('/health', (_req: Request, res: Response) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json(createResponse(false, 'Route not found', null));

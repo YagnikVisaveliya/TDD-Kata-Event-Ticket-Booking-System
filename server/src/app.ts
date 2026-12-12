@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import authRoutes from './routes/auth.route.js';
 import { createResponse } from './utils/api-response.js';
 
 const app = express();
@@ -21,6 +22,8 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 app.get('/health', (_req: Request, res: Response) => {
   res.status(200).json({ status: 'Good' });
 });
+
+app.use('/api/auth', authRoutes);
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json(createResponse(false, 'Route not found', null));

@@ -28,65 +28,67 @@ describe('MyBookingsPage', () => {
   });
 
   it('lists bookings and shows Cancel button only on cancellable upcoming confirmed bookings', async () => {
-    (bookingsApi.getMyBookings as any).mockResolvedValueOnce([
-      {
-        id: 'bkg-1',
-        userId: 'u-1',
-        eventId: 'evt-1',
-        tickets: 2,
-        totalPrice: 180,
-        bookedAt: new Date().toISOString(),
-        status: 'CONFIRMED',
-        event: {
-          id: 'evt-1',
-          eventCode: 'EVT-1',
-          name: 'Upcoming Concert',
-          venue: 'Arena',
-          category: 'concert',
-          dateTime: futureIso,
-          ticketPrice: 90,
-          seatsAvailable: 20,
+    (bookingsApi.getMyBookings as any)
+      .mockResolvedValueOnce([
+        {
+          id: 'bkg-1',
+          userId: 'u-1',
+          eventId: 'evt-1',
+          tickets: 2,
+          totalPrice: 180,
+          bookedAt: new Date().toISOString(),
+          status: 'CONFIRMED',
+          event: {
+            id: 'evt-1',
+            eventCode: 'EVT-1',
+            name: 'Upcoming Concert',
+            venue: 'Arena',
+            category: 'concert',
+            dateTime: futureIso,
+            ticketPrice: 90,
+            seatsAvailable: 20,
+          },
         },
-      },
-      {
-        id: 'bkg-2',
-        userId: 'u-1',
-        eventId: 'evt-2',
-        tickets: 1,
-        totalPrice: 50,
-        bookedAt: new Date().toISOString(),
-        status: 'CANCELLED',
-        event: {
-          id: 'evt-2',
-          eventCode: 'EVT-2',
-          name: 'Cancelled Show',
-          venue: 'Theater',
-          category: 'theatre',
-          dateTime: futureIso,
-          ticketPrice: 50,
-          seatsAvailable: 10,
+        {
+          id: 'bkg-2',
+          userId: 'u-1',
+          eventId: 'evt-2',
+          tickets: 1,
+          totalPrice: 50,
+          bookedAt: new Date().toISOString(),
+          status: 'CANCELLED',
+          event: {
+            id: 'evt-2',
+            eventCode: 'EVT-2',
+            name: 'Cancelled Show',
+            venue: 'Theater',
+            category: 'theatre',
+            dateTime: futureIso,
+            ticketPrice: 50,
+            seatsAvailable: 10,
+          },
         },
-      },
-      {
-        id: 'bkg-3',
-        userId: 'u-1',
-        eventId: 'evt-3',
-        tickets: 1,
-        totalPrice: 60,
-        bookedAt: new Date().toISOString(),
-        status: 'CONFIRMED',
-        event: {
-          id: 'evt-3',
-          eventCode: 'EVT-3',
-          name: 'Past Conference',
-          venue: 'Hall',
-          category: 'conference',
-          dateTime: pastIso,
-          ticketPrice: 60,
-          seatsAvailable: 0,
+        {
+          id: 'bkg-3',
+          userId: 'u-1',
+          eventId: 'evt-3',
+          tickets: 1,
+          totalPrice: 60,
+          bookedAt: new Date().toISOString(),
+          status: 'CONFIRMED',
+          event: {
+            id: 'evt-3',
+            eventCode: 'EVT-3',
+            name: 'Past Conference',
+            venue: 'Hall',
+            category: 'conference',
+            dateTime: pastIso,
+            ticketPrice: 60,
+            seatsAvailable: 0,
+          },
         },
-      },
-    ]);
+      ])
+      .mockResolvedValueOnce([]);
 
     (bookingsApi.cancelBooking as any).mockResolvedValueOnce({
       id: 'bkg-1',
@@ -110,6 +112,8 @@ describe('MyBookingsPage', () => {
     expect(cancelButtons).toHaveLength(1);
 
     await user.click(cancelButtons[0]);
-    expect(bookingsApi.cancelBooking).toHaveBeenCalledWith('bkg-1');
+    await waitFor(() => {
+      expect(bookingsApi.cancelBooking).toHaveBeenCalledWith('bkg-1');
+    });
   });
 });
